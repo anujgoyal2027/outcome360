@@ -1,0 +1,163 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id              String    @id @default(cuid())
+  email           String    @unique
+  fullName        String
+  role            String    @default("FACULTY")
+  department      String    @default("Computer Science & Engineering")
+  passwordHash    String?
+  createdAt       DateTime  @default(now())
+  sections        Section[]
+  assignedCourses Course[]  @relation("CoPoAssignee")
+}
+
+model PasswordResetToken {
+  id        String    @id @default(cuid())
+  token     String    @unique
+  email     String
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+}
+
+model Department {
+  id        String   @id @default(cuid())
+  name      String   @unique
+  code      String   @unique
+  createdAt DateTime @default(now())
+}
+
+model InstitutionalSetting {
+  id                  String   @id @default(cuid())
+  activeAcademicTerm  String   @default("2026-27 Odd Term")
+  attainmentThreshold Float    @default(60.0)
+  assessmentStructure String   @default("3 Continuous Assessments, 1 Mid-Term, 1 End-Term")
+  updatedAt           DateTime @updatedAt
+}
+
+model Course {
+  id                 String          @id @default(cuid())
+  code               String          @unique
+  title              String
+  credits            Int             @default(4)
+  department         String          @default("Computer Science & Engineering")
+  targetThreshold    Float           @default(60.0)
+  coPoAssignedToId   String?
+  coPoAssignedTo     User?           @relation("CoPoAssignee", fields: [coPoAssignedToId], references: [id])
+  coPoApprovalStatus String          @default("PENDING")
+  coPoRemarks        String?
+  outcomes           CourseOutcome[]
+  sections           Section[]
+}
+
+model Section {
+  id             String         @id @default(cuid())
+  name           String
+  semester       String         @default("Spring 2026")
+  academicTerm   String         @default("2026-27 Odd")
+  approvalStatus String         @default("DRAFT")
+  hodRemarks     String?
+  courseId       String
+  facultyId      String
+  course         Course         @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  faculty        User           @relation(fields: [facultyId], references: [id], onDelete: Cascade)
+  students       Student[]
+  assessments    Assessment[]
+  cqiDirectives  CqiDirective[]
+
+  @@unique([courseId, name])
+}
+
+model Student {
+  id         String        @id @default(cuid())
+  rollNumber String        @unique
+  fullName   String
+  sectionId  String
+  section    Section       @relation(fields: [sectionId], references: [id], onDelete: Cascade)
+  marks      StudentMark[]
+}
+
+model CourseOutcome {
+  id           String        @id @default(cuid())
+  code         String
+  description  String
+  bloomLevel   String        @default("Apply")
+  courseId     String
+  course       Course        @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  assessments  Assessment[]
+  coPoMappings CoPoMapping[]
+
+  @@unique([courseId, code])
+}
+
+model CoPoMapping {
+  id              String        @id @default(cuid())
+  courseOutcomeId String
+  poCode          String
+  correlation     Int           @default(0)
+  courseOutcome   CourseOutcome @relation(fields: [courseOutcomeId], references: [id], onDelete: Cascade)
+
+  @@unique([courseOutcomeId, poCode])
+}
+
+model Assessment {
+  id              String               @id @default(cuid())
+  title           String
+  type            String               // CA1, CA2, CA3, MID_TERM, END_TERM
+  maxMarks        Float
+  weightage       Float                // Percentage weightage in overall score
+  sectionId       String
+  courseOutcomeId String
+  section         Section              @relation(fields: [sectionId], references: [id], onDelete: Cascade)
+  courseOutcome   CourseOutcome        @relation(fields: [courseOutcomeId], references: [id], onDelete: Cascade)
+  marks           StudentMark[]
+  questions       AssessmentQuestion[]
+
+  @@unique([sectionId, type])
+}
+
+model AssessmentQuestion {
+  id           String     @id @default(cuid())
+  assessmentId String
+  questionNo   Int
+  coCode       String
+  maxMarks     Float
+  bloomLevel   String     @default("Apply")
+  omrAnswerKey String?
+  assessment   Assessment @relation(fields: [assessmentId], references: [id], onDelete: Cascade)
+
+  @@unique([assessmentId, questionNo])
+}
+
+model StudentMark {
+  id            String     @id @default(cuid())
+  marksObtained Float
+  studentId     String
+  assessmentId  String
+  student       Student    @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  assessment    Assessment @relation(fields: [assessmentId], references: [id], onDelete: Cascade)
+
+  @@unique([studentId, assessmentId])
+}
+
+model CqiDirective {
+  id              String    @id @default(cuid())
+  title           String
+  description     String
+  targetCo        String
+  status          String    @default("PENDING") // PENDING, IN_PROGRESS, COMPLETED
+  dueDate         String
+  baselineScore   Float?
+  postActionScore Float?
+  verifiedAt      DateTime?
+  sectionId       String
+  section         Section   @relation(fields: [sectionId], references: [id], onDelete: Cascade)
+}
