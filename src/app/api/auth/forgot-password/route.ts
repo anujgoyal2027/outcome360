@@ -65,7 +65,22 @@ export async function POST(req: Request) {
       await prisma.$executeRaw`INSERT INTO PasswordResetToken (id, token, email, expiresAt, createdAt) VALUES (${id}, ${token}, ${user.email}, ${expiresAt.toISOString()}, ${new Date().toISOString()})`;
     }
 
-    const appUrl = (cleanEnv(process.env.NEXT_PUBLIC_APP_URL) || 'http://localhost:3000').replace(/\/+$/, '');
+    const originHeader = req.headers.get('origin')?.trim();
+    const forwardedHost = req.headers.get('x-forwarded-host')?.trim() || req.headers.get('host')?.trim();
+    const forwardedProto = req.headers.get('x-forwarded-proto')?.trim() || (forwardedHost?.includes('localhost') ? 'http' : 'https');
+    const vercelUrl = process.env.VERCEL_PROJECT_PRODUCTION_URL
+      ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
+      : process.env.VERCEL_URL
+      ? `https://${process.env.VERCEL_URL}`
+      : '';
+
+    const appUrl = (
+      cleanEnv(process.env.NEXT_PUBLIC_APP_URL) ||
+      originHeader ||
+      (forwardedHost ? `${forwardedProto}://${forwardedHost}` : '') ||
+      vercelUrl ||
+      'http://localhost:3000'
+    ).replace(/\/+$/, '');
     const resetLink = `${appUrl}/reset-password?token=${token}`;
 
     const transporter = nodemailer.createTransport({
