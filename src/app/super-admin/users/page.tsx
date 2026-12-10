@@ -35,6 +35,7 @@ interface UsersApiResponse {
     unassignedDeptCount: number;
   };
   departments: string[];
+  departmentOptions?: Array<{ name: string; code: string }>;
   users: UserRow[];
 }
 
@@ -638,8 +639,12 @@ export default function SuperAdminUsersPage() {
                     className="w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#F15A24]/30 focus:border-[#F15A24]"
                   />
                   <datalist id="dept-suggestions">
-                    {(data?.departments ?? []).map((dept) => (
-                      <option key={dept} value={dept} />
+                    {(data?.departmentOptions ?? (data?.departments ?? []).map((name) => ({ name, code: '' }))).map((dept) => (
+                      <option
+                        key={dept.name}
+                        value={dept.name}
+                        label={dept.code ? `${dept.name} (${dept.code})` : dept.name}
+                      />
                     ))}
                   </datalist>
                 </div>
@@ -663,28 +668,6 @@ export default function SuperAdminUsersPage() {
                   value={newPassword}
                   onChange={(e) => setNewPassword(e.target.value)}
                   placeholder="Set initial password (optional)"
-                  className="w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#F15A24]/30 focus:border-[#F15A24]"
-                />
-              </div>
-
-              <div>
-                <div className="flex items-center justify-between mb-1">
-                  <label className="block text-xs font-semibold text-slate-700">
-                    Reset Password (Optional)
-                  </label>
-                  <button
-                    type="button"
-                    onClick={() => setEditPassword(generateRandomPassword())}
-                    className="text-[11px] font-semibold text-[#F15A24] hover:underline cursor-pointer"
-                  >
-                    Generate
-                  </button>
-                </div>
-                <input
-                  type="text"
-                  value={editPassword}
-                  onChange={(e) => setEditPassword(e.target.value)}
-                  placeholder="Leave blank to keep current password"
                   className="w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#F15A24]/30 focus:border-[#F15A24]"
                 />
               </div>
@@ -787,29 +770,7 @@ export default function SuperAdminUsersPage() {
               <div>
                 <div className="flex items-center justify-between mb-1">
                   <label className="block text-xs font-semibold text-slate-700">
-                    Initial Password
-                  </label>
-                  <button
-                    type="button"
-                    onClick={() => setNewPassword(generateRandomPassword())}
-                    className="text-[11px] font-semibold text-[#F15A24] hover:underline cursor-pointer"
-                  >
-                    Generate Password
-                  </button>
-                </div>
-                <input
-                  type="text"
-                  value={newPassword}
-                  onChange={(e) => setNewPassword(e.target.value)}
-                  placeholder="Set initial password (optional)"
-                  className="w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#F15A24]/30 focus:border-[#F15A24]"
-                />
-              </div>
-
-              <div>
-                <div className="flex items-center justify-between mb-1">
-                  <label className="block text-xs font-semibold text-slate-700">
-                    Reset Password (Optional)
+                    Reset / New Password (Optional)
                   </label>
                   <button
                     type="button"

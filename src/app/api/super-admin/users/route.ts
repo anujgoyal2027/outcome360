@@ -6,9 +6,54 @@ export const dynamic = 'force-dynamic';
 
 const ALLOWED_ROLES = new Set(['HOD', 'FACULTY']);
 
+type DeptLookupRow = {
+  id: string;
+  name: string;
+  code: string;
+};
+
+async function getAllDepartmentRecords(): Promise<DeptLookupRow[]> {
+  try {
+    const deptModel = (prisma as unknown as { department?: typeof prisma.department }).department;
+    if (deptModel) {
+      return await deptModel.findMany({
+        select: { id: true, name: true, code: true },
+        orderBy: { name: 'asc' },
+      });
+    }
+  } catch {
+    // ignore if client isn't regenerated locally
+  }
+  return [];
+}
+
+async function resolveDepartment(input: string): Promise<{
+  departmentName: string;
+  matchedDept: DeptLookupRow | null;
+}> {
+  const trimmed = input.trim();
+  if (!trimmed) {
+    return { departmentName: 'Unassigned', matchedDept: null };
+  }
+  const records = await getAllDepartmentRecords();
+  const lower = trimmed.toLowerCase();
+  const matched =
+    records.find(
+      (d) =>
+        d.id === trimmed ||
+        d.code.toLowerCase() === lower ||
+        d.name.toLowerCase() === lower
+    ) ?? null;
+
+  return {
+    departmentName: matched ? matched.name : trimmed,
+    matchedDept: matched,
+  };
+}
+
 export async function GET() {
   try {
-    const [users, courses] = await Promise.all([
+    const [users, courses, deptRecords] = await Promise.all([
       prisma.user.findMany({
         where: {
           role: { in: ['HOD', 'FACULTY'] },
@@ -26,11 +71,25 @@ export async function GET() {
       prisma.course.findMany({
         select: { department: true },
       }),
+      getAllDepartmentRecords(),
     ]);
 
+    const deptCodeByLowerName = new Map<string, string>();
     const departmentSet = new Set<string>();
+
+    for (const d of deptRecords) {
+      departmentSet.add(d.name);
+      deptCodeByLowerName.set(d.name.toLowerCase(), d.code);
+    }
     for (const u of users) {
-      if (u.department?.trim()) departmentSet.add(u.department.trim());
+      if (u.department?.trim()) {
+        const matched = deptRecords.find(
+          (d) =>
+            d.code.toLowerCase() === u.department.trim().toLowerCase() ||
+            d.name.toLowerCase() === u.department.trim().toLowerCase()
+        );
+        departmentSet.add(matched ? matched.name : u.department.trim());
+      }
     }
     for (const c of courses) {
       if (c.department?.trim()) departmentSet.add(c.department.trim());
@@ -42,6 +101,12 @@ export async function GET() {
       (u) => !u.department || !u.department.trim() || u.department.trim().toLowerCase() === 'unassigned'
     ).length;
 
+    const departments = Array.from(departmentSet).sort((a, b) => a.localeCompare(b));
+    const departmentOptions = departments.map((name) => ({
+      name,
+      code: deptCodeByLowerName.get(name.toLowerCase()) ?? '',
+    }));
+
     return NextResponse.json({
       kpis: {
         totalUsers: users.length,
@@ -49,7 +114,8 @@ export async function GET() {
         facultyCount,
         unassignedDeptCount,
       },
-      departments: Array.from(departmentSet).sort((a, b) => a.localeCompare(b)),
+      departments,
+      departmentOptions,
       users,
     });
   } catch (error) {
@@ -67,7 +133,7 @@ export async function POST(req: Request) {
     const fullName = String(body.fullName ?? '').trim();
     const email = String(body.email ?? '').trim().toLowerCase();
     const role = String(body.role ?? 'FACULTY').trim().toUpperCase();
-    const department = String(body.department ?? '').trim() || 'Unassigned';
+    const rawDept = String(body.departmentId ?? body.department ?? '').trim();
     const password = String(body.password ?? '').trim();
 
     if (!fullName || !email) {
@@ -96,12 +162,14 @@ export async function POST(req: Request) {
       );
     }
 
+    const { departmentName } = await resolveDepartment(rawDept);
+
     const created = await prisma.user.create({
       data: {
         fullName,
         email,
         role,
-        department,
+        department: departmentName,
         ...(password ? { passwordHash: hashPassword(password) } : {}),
       },
       select: {
@@ -131,8 +199,12 @@ export async function PATCH(req: Request) {
     const email =
       body.email !== undefined ? String(body.email).trim().toLowerCase() : undefined;
     const role = body.role !== undefined ? String(body.role).trim().toUpperCase() : undefined;
-    const department =
-      body.department !== undefined ? String(body.department).trim() || 'Unassigned' : undefined;
+    const rawDeptInput =
+      body.departmentId !== undefined
+        ? String(body.departmentId)
+        : body.department !== undefined
+        ? String(body.department)
+        : undefined;
     const password = body.password !== undefined ? String(body.password).trim() : '';
 
     if (!id) {
@@ -171,12 +243,15 @@ export async function PATCH(req: Request) {
       return NextResponse.json({ error: 'User not found.' }, { status: 404 });
     }
 
+    const resolvedDept =
+      rawDeptInput !== undefined ? await resolveDepartment(rawDeptInput) : null;
+
     const updated = await prisma.user.update({
       where: { id },
       data: {
         ...(email !== undefined ? { email } : {}),
         ...(role !== undefined ? { role } : {}),
-        ...(department !== undefined ? { department } : {}),
+        ...(resolvedDept ? { department: resolvedDept.departmentName } : {}),
         ...(password ? { passwordHash: hashPassword(password) } : {}),
       },
       select: {

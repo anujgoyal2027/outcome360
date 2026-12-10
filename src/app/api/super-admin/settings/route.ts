@@ -30,12 +30,21 @@ export async function GET() {
       }),
     ]);
 
-    let deptRecords: Array<{ name: string; code: string }> = [];
+    let deptRecords: Array<{
+      id: string;
+      name: string;
+      code: string;
+    }> = [];
     try {
-      if ((prisma as unknown as { department?: typeof prisma.department }).department) {
-        deptRecords = await prisma.department.findMany({
+      const deptModel = (prisma as unknown as { department?: typeof prisma.department }).department;
+      if (deptModel) {
+        deptRecords = await deptModel.findMany({
           orderBy: { name: 'asc' },
-          select: { name: true, code: true },
+          select: {
+            id: true,
+            name: true,
+            code: true,
+          },
         });
       }
     } catch {
@@ -49,12 +58,15 @@ export async function GET() {
       assessmentStructure: '3 Continuous Assessments, 1 Mid-Term, 1 End-Term',
     };
     try {
-      if ((prisma as unknown as { institutionalSetting?: typeof prisma.institutionalSetting }).institutionalSetting) {
-        const existingSetting = await prisma.institutionalSetting.findFirst();
+      const settingModel = (
+        prisma as unknown as { institutionalSetting?: typeof prisma.institutionalSetting }
+      ).institutionalSetting;
+      if (settingModel) {
+        const existingSetting = await settingModel.findFirst();
         if (existingSetting) {
           setting = existingSetting;
         } else {
-          setting = await prisma.institutionalSetting.create({
+          setting = await settingModel.create({
             data: {
               activeAcademicTerm: '2026-27 Odd Term',
               attainmentThreshold: 60.0,
@@ -68,8 +80,10 @@ export async function GET() {
     }
 
     type DeptRow = {
+      id?: string;
       name: string;
       code: string;
+      hodId: string | null;
       hodName: string | null;
       facultyCount: number;
       courseCount: number;
@@ -77,13 +91,20 @@ export async function GET() {
     };
 
     const deptMap = new Map<string, DeptRow>();
-    const ensureDept = (name: string, code?: string): DeptRow => {
-      const key = name.trim() || 'Unassigned';
-      let entry = deptMap.get(key);
+    const codeToName = new Map<string, string>();
+    const nameLowerToName = new Map<string, string>();
+
+    const ensureDept = (rawNameOrCode: string, explicitCode?: string, explicitId?: string): DeptRow => {
+      const trimmed = rawNameOrCode.trim() || 'Unassigned';
+      const lower = trimmed.toLowerCase();
+      const canonicalKey =
+        nameLowerToName.get(lower) ?? codeToName.get(lower) ?? trimmed;
+
+      let entry = deptMap.get(canonicalKey);
       if (!entry) {
         const derivedCode =
-          code ??
-          key
+          explicitCode ??
+          canonicalKey
             .split(/\s+/)
             .filter(Boolean)
             .map((w) => w[0])
@@ -91,28 +112,41 @@ export async function GET() {
             .toUpperCase()
             .slice(0, 6);
         entry = {
-          name: key,
+          id: explicitId,
+          name: canonicalKey,
           code: derivedCode || 'DEPT',
+          hodId: null,
           hodName: null,
           facultyCount: 0,
           courseCount: 0,
           sectionCount: 0,
         };
-        deptMap.set(key, entry);
-      } else if (code) {
-        entry.code = code;
+        deptMap.set(canonicalKey, entry);
+        nameLowerToName.set(canonicalKey.toLowerCase(), canonicalKey);
+        if (entry.code) {
+          codeToName.set(entry.code.toLowerCase(), canonicalKey);
+        }
+      } else {
+        if (explicitCode) {
+          entry.code = explicitCode;
+          codeToName.set(explicitCode.toLowerCase(), canonicalKey);
+        }
+        if (explicitId) {
+          entry.id = explicitId;
+        }
       }
       return entry;
     };
 
     for (const d of deptRecords) {
-      ensureDept(d.name, d.code);
+      ensureDept(d.name, d.code, d.id);
     }
 
     for (const u of users) {
       if (!u.department?.trim()) continue;
       const entry = ensureDept(u.department);
       if (u.role === 'HOD' && !entry.hodName) {
+        entry.hodId = u.id;
         entry.hodName = u.fullName;
       } else if (u.role === 'FACULTY') {
         entry.facultyCount += 1;
