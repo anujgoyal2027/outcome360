@@ -131,50 +131,44 @@ export default function LoginPage() {
     }
 
     try {
-      const inputId = userId.trim().toLowerCase();
-      const facultyAliases = ['faculty', 'anuj', 'anujgoyal226@gmail.com'];
-      const hodAliases = ['hod', 'hod.cse@lpu.in'];
-      const adminAliases = ['admin@outcome360.edu', 'admin'];
+      const res = await fetch('/api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        cache: 'no-store',
+        body: JSON.stringify({
+          userId: userId.trim(),
+          password,
+          selectedPanel,
+        }),
+      });
 
-      const matchedPanel: PanelType | null =
-        facultyAliases.includes(inputId) && password === panelPresets['Faculty Panel'].pass
-          ? 'Faculty Panel'
-          : hodAliases.includes(inputId) && password === panelPresets['HOD Panel'].pass
-          ? 'HOD Panel'
-          : adminAliases.includes(inputId) && password === panelPresets['Admin Panel'].pass
-          ? 'Admin Panel'
-          : null;
-
-      if (!matchedPanel) {
-        setErrorMessage('Invalid credentials. Please select a panel preset or verify your User ID and Password.');
+      const json = await res.json();
+      if (!res.ok) {
+        setErrorMessage(
+          json.error ??
+            'Invalid credentials. Please select a panel preset or verify your User ID and Password.'
+        );
         setIsLoading(false);
         return;
       }
 
-      const matchedPreset = panelPresets[matchedPanel];
-      const role =
-        matchedPanel === 'Admin Panel' ? 'ADMIN' :
-        matchedPanel === 'HOD Panel' ? 'HOD' :
-        'FACULTY';
-
-      const roleTarget =
-        role === 'ADMIN' ? '/super-admin/dashboard' :
-        role === 'HOD' ? '/hod/dashboard' :
-        '/faculty/dashboard';
+      const loggedUser = json.user;
+      const roleTarget = json.target;
 
       if (typeof window !== 'undefined') {
         localStorage.setItem(
           'outcome360_user',
           JSON.stringify({
-            id: matchedPreset.id,
-            fullName: matchedPreset.name,
-            role,
+            id: loggedUser.id,
+            fullName: loggedUser.fullName,
+            role: loggedUser.role,
+            department: loggedUser.department,
             campus: selectedCampus,
           })
         );
       }
 
-      setSuccessMessage(`Welcome back, ${matchedPreset.name}! Redirecting to University Portal...`);
+      setSuccessMessage(`Welcome back, ${loggedUser.fullName}! Redirecting to University Portal...`);
 
       setTimeout(() => {
         router.push(roleTarget);

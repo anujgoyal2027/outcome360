@@ -83,12 +83,17 @@ export async function GET() {
       institutionalSetting = null;
     }
 
-    const departmentSet = new Set<string>();
-    for (const u of users) {
-      if (u.department?.trim()) departmentSet.add(u.department.trim());
-    }
-    for (const c of courses) {
-      if (c.department?.trim()) departmentSet.add(c.department.trim());
+    let deptRecords: Array<{ name: string; code: string }> = [];
+    try {
+      const deptModel = (prisma as unknown as { department?: typeof prisma.department }).department;
+      if (deptModel) {
+        deptRecords = await deptModel.findMany({
+          select: { name: true, code: true },
+          orderBy: { name: 'asc' },
+        });
+      }
+    } catch {
+      deptRecords = [];
     }
 
     const facultyUsers = users.filter((u) => u.role === 'FACULTY');
@@ -107,12 +112,19 @@ export async function GET() {
     };
 
     const deptMap = new Map<string, DeptAccumulator>();
-    const ensureDept = (deptName: string): DeptAccumulator => {
-      const key = deptName.trim() || 'Unassigned';
-      let entry = deptMap.get(key);
+    const codeToName = new Map<string, string>();
+    const nameLowerToName = new Map<string, string>();
+
+    const ensureDept = (deptNameOrCode: string, explicitCode?: string): DeptAccumulator => {
+      const trimmed = deptNameOrCode.trim() || 'Unassigned';
+      const lower = trimmed.toLowerCase();
+      const canonicalKey =
+        nameLowerToName.get(lower) ?? codeToName.get(lower) ?? trimmed;
+
+      let entry = deptMap.get(canonicalKey);
       if (!entry) {
         entry = {
-          department: key,
+          department: canonicalKey,
           hodName: null,
           facultyList: [],
           coursesSummary: [],
@@ -122,13 +134,19 @@ export async function GET() {
           pendingCqiCount: 0,
           approvedCqiCount: 0,
         };
-        deptMap.set(key, entry);
+        deptMap.set(canonicalKey, entry);
+        nameLowerToName.set(canonicalKey.toLowerCase(), canonicalKey);
+        if (explicitCode) {
+          codeToName.set(explicitCode.toLowerCase(), canonicalKey);
+        }
+      } else if (explicitCode) {
+        codeToName.set(explicitCode.toLowerCase(), canonicalKey);
       }
       return entry;
     };
 
-    for (const deptName of departmentSet) {
-      ensureDept(deptName);
+    for (const d of deptRecords) {
+      ensureDept(d.name, d.code);
     }
 
     for (const u of hodUsers) {
@@ -300,7 +318,7 @@ export async function GET() {
 
     return NextResponse.json({
       kpis: {
-        departmentsCount: departmentSet.size,
+        departmentsCount: departments.length,
         facultyAndHodCount: facultyUsers.length + hodUsers.length,
         facultyCount: facultyUsers.length,
         hodCount: hodUsers.length,

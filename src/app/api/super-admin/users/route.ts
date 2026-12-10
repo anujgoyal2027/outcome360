@@ -81,18 +81,15 @@ export async function GET() {
       departmentSet.add(d.name);
       deptCodeByLowerName.set(d.name.toLowerCase(), d.code);
     }
-    for (const u of users) {
-      if (u.department?.trim()) {
+    for (const c of courses) {
+      if (c.department?.trim()) {
         const matched = deptRecords.find(
           (d) =>
-            d.code.toLowerCase() === u.department.trim().toLowerCase() ||
-            d.name.toLowerCase() === u.department.trim().toLowerCase()
+            d.code.toLowerCase() === c.department.trim().toLowerCase() ||
+            d.name.toLowerCase() === c.department.trim().toLowerCase()
         );
-        departmentSet.add(matched ? matched.name : u.department.trim());
+        departmentSet.add(matched ? matched.name : c.department.trim());
       }
-    }
-    for (const c of courses) {
-      if (c.department?.trim()) departmentSet.add(c.department.trim());
     }
 
     const hodCount = users.filter((u) => u.role === 'HOD').length;
