@@ -125,10 +125,11 @@ export default function HodCqiApprovalsPage() {
   // Post-action score drafts for directives
   const [postScoreDraft, setPostScoreDraft] = useState<Record<string, string>>({});
   const [busyDirectiveId, setBusyDirectiveId] = useState<string | null>(null);
+  const [directiveFilter, setDirectiveFilter] = useState<'ACTIVE' | 'COMPLETED' | 'ALL'>('ACTIVE');
 
   const loadData = useCallback(async () => {
     try {
-      const res = await fetch('/api/hod/cqi-approvals');
+      const res = await fetch('/api/hod/cqi-approvals', { cache: 'no-store' });
       if (!res.ok) throw new Error('Failed to load approvals & CQI data');
       const json: CqiApprovalsResponse = await res.json();
       setData(json);
@@ -298,16 +299,28 @@ export default function HodCqiApprovalsPage() {
   const filteredDirectives = useMemo(() => {
     if (!data) return [];
     const q = searchQuery.trim().toLowerCase();
-    if (!q) return data.directives;
-    return data.directives.filter(
-      (d) =>
+    return data.directives.filter((d) => {
+      const matchesStatus =
+        directiveFilter === 'ALL'
+          ? true
+          : directiveFilter === 'COMPLETED'
+          ? d.status === 'COMPLETED'
+          : d.status !== 'COMPLETED';
+      const matchesSearch =
+        !q ||
         d.title.toLowerCase().includes(q) ||
         d.courseCode.toLowerCase().includes(q) ||
         d.sectionName.toLowerCase().includes(q) ||
         d.facultyName.toLowerCase().includes(q) ||
-        d.targetCo.toLowerCase().includes(q)
-    );
-  }, [data, searchQuery]);
+        d.targetCo.toLowerCase().includes(q);
+      return matchesStatus && matchesSearch;
+    });
+  }, [data, searchQuery, directiveFilter]);
+
+  const completedDirectivesCount = useMemo(
+    () => data?.directives.filter((d) => d.status === 'COMPLETED').length ?? 0,
+    [data]
+  );
 
   const selectedCourseOutcomes = useMemo(() => {
     return data?.coPoItems.find((c) => c.courseId === cqiCourseId)?.outcomes ?? [];
@@ -920,14 +933,52 @@ export default function HodCqiApprovalsPage() {
               id="cqi-directives-tracker"
               className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-4 scroll-mt-24 tabular-nums"
             >
-              <div>
-                <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
-                  <AlertTriangle className="w-4 h-4 text-amber-600" />
-                  CQI Directives Tracker ({filteredDirectives.length})
-                </h2>
-                <p className="text-xs text-slate-500">
-                  Record post-action attainment scores and click Verify &amp; Close to complete the CQI loop.
-                </p>
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                  <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
+                    <AlertTriangle className="w-4 h-4 text-amber-600" />
+                    CQI Directives Tracker ({filteredDirectives.length})
+                  </h2>
+                  <p className="text-xs text-slate-500">
+                    Record post-action attainment scores and click Verify &amp; Close to complete the CQI loop.
+                  </p>
+                </div>
+
+                <div className="inline-flex items-center gap-1 p-1 rounded-full bg-slate-100 border border-slate-200 self-start sm:self-auto">
+                  <button
+                    type="button"
+                    onClick={() => setDirectiveFilter('ACTIVE')}
+                    className={`px-3 py-1 rounded-full text-xs font-bold cursor-pointer ${
+                      directiveFilter === 'ACTIVE'
+                        ? 'bg-white text-slate-900 shadow-xs'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    Active ({openDirectives.length})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setDirectiveFilter('COMPLETED')}
+                    className={`px-3 py-1 rounded-full text-xs font-bold cursor-pointer ${
+                      directiveFilter === 'COMPLETED'
+                        ? 'bg-white text-emerald-700 shadow-xs'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    Completed ({completedDirectivesCount})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setDirectiveFilter('ALL')}
+                    className={`px-3 py-1 rounded-full text-xs font-bold cursor-pointer ${
+                      directiveFilter === 'ALL'
+                        ? 'bg-white text-slate-900 shadow-xs'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    All ({data?.directives.length ?? 0})
+                  </button>
+                </div>
               </div>
 
               <div className="space-y-3">
