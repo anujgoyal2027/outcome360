@@ -974,34 +974,43 @@ export default function HodCqiApprovalsPage() {
                       </p>
                     </div>
 
-                    <div className="flex flex-col items-end gap-1 shrink-0">
-                      <div className="flex items-center gap-2">
-                        <input
-                          type="number"
-                          step="0.1"
-                          value={postScoreDraft[dir.id] ?? ''}
-                          onChange={(e) =>
-                            setPostScoreDraft((prev) => ({
-                              ...prev,
-                              [dir.id]: e.target.value,
-                            }))
-                          }
-                          placeholder="Post-action %"
-                          className="px-3 py-1.5 text-xs bg-white border border-slate-200 rounded-lg w-32"
-                        />
-                        <button
-                          type="button"
-                          disabled={busyDirectiveId === dir.id}
-                          onClick={() => handleVerifyDirective(dir.id)}
-                          className="px-3.5 py-1.5 rounded-lg bg-slate-900 text-white text-xs font-bold hover:bg-slate-800 disabled:opacity-50 cursor-pointer"
-                        >
-                          {busyDirectiveId === dir.id ? 'Saving...' : 'Verify & Close'}
-                        </button>
+                    {dir.status === 'COMPLETED' ? (
+                      <div className="flex items-center gap-2 shrink-0">
+                        <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-bold">
+                          <CheckCircle2 className="w-3.5 h-3.5" />
+                          Verified &amp; Closed
+                        </span>
                       </div>
-                      <span className="text-[10px] text-slate-400">
-                        Sets status = COMPLETED, records verifiedAt, &amp; saves optional post-action %.
-                      </span>
-                    </div>
+                    ) : (
+                      <div className="flex flex-col items-end gap-1 shrink-0">
+                        <div className="flex items-center gap-2">
+                          <input
+                            type="number"
+                            step="0.1"
+                            value={postScoreDraft[dir.id] ?? ''}
+                            onChange={(e) =>
+                              setPostScoreDraft((prev) => ({
+                                ...prev,
+                                [dir.id]: e.target.value,
+                              }))
+                            }
+                            placeholder="Post-action %"
+                            className="px-3 py-1.5 text-xs bg-white border border-slate-200 rounded-lg w-32"
+                          />
+                          <button
+                            type="button"
+                            disabled={busyDirectiveId === dir.id}
+                            onClick={() => handleVerifyDirective(dir.id)}
+                            className="px-3.5 py-1.5 rounded-lg bg-slate-900 text-white text-xs font-bold hover:bg-slate-800 disabled:opacity-50 cursor-pointer"
+                          >
+                            {busyDirectiveId === dir.id ? 'Saving...' : 'Verify & Close'}
+                          </button>
+                        </div>
+                        <span className="text-[10px] text-slate-400">
+                          Sets status = COMPLETED, records verifiedAt, &amp; saves optional post-action %.
+                        </span>
+                      </div>
+                    )}
                   </div>
                 ))}
                 {filteredDirectives.length === 0 && (
